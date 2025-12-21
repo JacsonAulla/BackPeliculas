@@ -2,13 +2,13 @@ package com.MediaWeseco.Back.config;
 
 import lombok.RequiredArgsConstructor;
 
-import java.util.Arrays; // <--- Import Nuevo
+import java.util.Arrays;
 import java.util.List;
 
-import org.springframework.boot.web.servlet.FilterRegistrationBean; // <--- Import Nuevo
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.Ordered; // <--- Import Nuevo
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -21,7 +21,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.filter.CorsFilter; // <--- Import Nuevo
+import org.springframework.web.filter.CorsFilter;
 
 import com.MediaWeseco.Back.config.security.JwtAuthenticationFilter;
 
@@ -38,8 +38,7 @@ public class SecurityConfig {
         public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
                 http
                                 .csrf(AbstractHttpConfigurer::disable)
-                                // Mantenemos esto para que Spring Security sepa que usamos CORS,
-                                // aunque el filtro de abajo hará el trabajo pesado antes.
+                                // Mantenemos esto para que Spring Security sepa que usamos CORS
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers("/auth/login", "/error").permitAll()
@@ -57,8 +56,7 @@ public class SecurityConfig {
 
         // ------------------------------------------------------------------------
         // SOLUCIÓN NUCLEAR: Filtro CORS de Máxima Prioridad
-        // Este filtro se ejecuta ANTES que Spring Security, inyectando los headers
-        // necesarios para que el navegador no bloquee nada.
+        // Este filtro se ejecuta ANTES que Spring Security.
         // ------------------------------------------------------------------------
         @Bean
         public FilterRegistrationBean<CorsFilter> corsFilter() {
@@ -68,8 +66,11 @@ public class SecurityConfig {
                 // 1. Credenciales
                 config.setAllowCredentials(true);
 
-                // 2. Origen (Frontend)
-                config.setAllowedOrigins(List.of("http://localhost:5173"));
+                // 2. Origen (Frontend) - ¡AQUÍ ESTÁ EL CAMBIO CLAVE!
+                config.setAllowedOrigins(Arrays.asList(
+                                "http://localhost:5173", // Para desarrollo local
+                                "https://front-peliculas.vercel.app" // Para producción en Vercel
+                ));
 
                 // 3. Headers (Permitimos todo para evitar problemas con Axios)
                 config.setAllowedHeaders(Arrays.asList("Origin", "Content-Type", "Accept", "Authorization",
@@ -86,16 +87,21 @@ public class SecurityConfig {
                 return bean;
         }
 
-        // Mantenemos este Bean porque securityFilterChain lo llama arriba
-        // (.configurationSource(...))
-        // pero funcionalmente el corsFilter() de arriba ganará la carrera.
+        // Bean para configuración estándar de Spring Security
         @Bean
         public CorsConfigurationSource corsConfigurationSource() {
                 CorsConfiguration configuration = new CorsConfiguration();
-                configuration.setAllowedOrigins(List.of("http://localhost:5173"));
-                configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"));
+
+                // ¡AQUÍ TAMBIÉN AGREGAMOS VERCEL!
+                configuration.setAllowedOrigins(Arrays.asList(
+                                "http://localhost:5173",
+                                "https://front-peliculas.vercel.app"));
+
+                configuration.setAllowedMethods(
+                                Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"));
                 configuration.setAllowedHeaders(List.of("*"));
                 configuration.setAllowCredentials(true);
+
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
                 source.registerCorsConfiguration("/**", configuration);
                 return source;
