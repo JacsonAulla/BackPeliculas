@@ -1,13 +1,15 @@
-# 1. Usamos una imagen base con Java 17 (o 21 si usas ese)
-FROM eclipse-temurin:17-jdk-alpine AS build
+# 1. ETAPA DE CONSTRUCCIÓN (BUILD)
+# Cambiamos '17' por '21' para que soporte tu versión de Java
+FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
 COPY . .
 # Damos permisos al ejecutable mvnw y construimos el .jar
 RUN chmod +x mvnw
 RUN ./mvnw clean package -DskipTests
 
-# 2. Creamos la imagen final ligera
-FROM eclipse-temurin:17-jre-alpine
+# 2. ETAPA DE EJECUCIÓN (RUN)
+# También usamos la versión 21 aquí para correr la app
+FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 # Copiamos el .jar generado en el paso anterior
 COPY --from=build /app/target/*.jar app.jar
