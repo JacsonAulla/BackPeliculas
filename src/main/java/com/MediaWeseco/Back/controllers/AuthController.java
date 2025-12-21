@@ -1,15 +1,18 @@
 package com.MediaWeseco.Back.controllers;
 
-import com.MediaWeseco.Back.dtos.*;
+import com.MediaWeseco.Back.dtos.auth.AuthResponse;
+import com.MediaWeseco.Back.dtos.auth.LoginEntrante;
+import com.MediaWeseco.Back.dtos.auth.RegistroEntrante;
+import com.MediaWeseco.Back.dtos.auth.UsuarioActualizarEntrante;
 import com.MediaWeseco.Back.service.AuthService;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import com.MediaWeseco.Back.dtos.AuthResponse; // Asegura que el import apunte a tu DTO correcto
-
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/auth")
@@ -18,63 +21,21 @@ public class AuthController {
 
     private final AuthService authService;
 
-    // 1. REGISTRO TRADICIONAL
-    @PostMapping("/register")
-    public ResponseEntity<?> registerInit(@Valid @RequestBody RegisterInitDto dto) {
-        try {
-            String mensaje = authService.registerInit(dto);
-            return ResponseEntity.ok(Map.of("message", mensaje));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/verify")
-    public ResponseEntity<?> verifyCode(@Valid @RequestBody VerifyCodeDto dto) {
-        try {
-            authService.verifyCode(dto);
-            return ResponseEntity.ok(Map.of("message", "Cuenta verificada correctamente. Ahora crea tu contraseña."));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/set-password")
-    public ResponseEntity<?> setPassword(@Valid @RequestBody SetPasswordDto dto) {
-        try {
-            authService.setPassword(dto);
-            return ResponseEntity.ok(Map.of("message", "Contraseña creada. Ya puedes iniciar sesión."));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    // 2. LOGIN
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginDto dto) {
-        return ResponseEntity.ok(authService.login(dto));
+    public ResponseEntity<AuthResponse> login(@RequestBody @Valid LoginEntrante request) {
+        return ResponseEntity.ok(authService.login(request));
     }
 
-    // 3. GOOGLE
-    @PostMapping("/google")
-    public ResponseEntity<?> loginWithGoogle(@RequestBody Map<String, String> body) {
-        try {
-            String token = body.get("token");
-            if (token == null || token.isEmpty())
-                return ResponseEntity.badRequest().body(Map.of("error", "Token requerido"));
-
-            return ResponseEntity.ok(authService.loginWithGoogle(token));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    @PostMapping("/register")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<String> register(@RequestBody @Valid RegistroEntrante request) {
+        return ResponseEntity.ok(authService.register(request));
     }
 
-    @PostMapping("/complete-google")
-    public ResponseEntity<?> completeGoogle(@Valid @RequestBody GoogleCompleteDto dto) {
-        try {
-            return ResponseEntity.ok(authService.completeGoogleProfile(dto));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    @PutMapping("/update")
+    public ResponseEntity<AuthResponse> actualizarPerfil(
+            @RequestBody @Valid UsuarioActualizarEntrante request,
+            Principal principal) {
+        return ResponseEntity.ok(authService.actualizarPerfil(request, principal.getName()));
     }
 }

@@ -1,22 +1,29 @@
 package com.MediaWeseco.Back.service;
 
-import com.MediaWeseco.Back.dtos.SerieDto;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import java.util.List;
+
+import com.MediaWeseco.Back.dtos.series.SerieResumenAdminDto;
+import com.MediaWeseco.Back.dtos.series.SerieCardDto;
+import com.MediaWeseco.Back.dtos.series.SerieDetalleDto;
+import com.MediaWeseco.Back.dtos.series.SerieGuardarDto;
 
 public interface SerieService {
 
-    // Admin
-    Page<SerieDto> getAllSeries(Pageable pageable);
+    SerieResumenAdminDto guardar(SerieGuardarDto dto);
 
-    SerieDto createSerie(SerieDto dto);
+    SerieResumenAdminDto actualizar(Long id, SerieGuardarDto dto);
 
-    SerieDto updateSerie(Long id, SerieDto dto);
+    void cambiarEstado(Long id);
 
-    void deleteSerie(Long id);
+    List<SerieResumenAdminDto> listarTodoAdmin();
 
-    SerieDto getSerieById(Long id);
+    void eliminar(Long id);
 
-    // Público
-    Page<SerieDto> getActiveSeries(Pageable pageable);
+    List<SerieCardDto> listarParaHome();
+
+    SerieDetalleDto obtenerDetallePorSlug(String slug);
+
+    SerieGuardarDto obtenerParaEditar(Long id);
+
+    SerieDetalleDto obtenerContenidoPorId(Long id);
 }

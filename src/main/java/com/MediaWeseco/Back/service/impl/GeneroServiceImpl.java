@@ -1,14 +1,16 @@
 package com.MediaWeseco.Back.service.impl;
 
-import com.MediaWeseco.Back.dtos.GeneroDto;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+
+import com.MediaWeseco.Back.dtos.generos.GeneroDto;
 import com.MediaWeseco.Back.models.Genero;
 import com.MediaWeseco.Back.repository.GeneroRepository;
 import com.MediaWeseco.Back.service.GeneroService;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
-import java.util.List;
-import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -17,15 +19,14 @@ public class GeneroServiceImpl implements GeneroService {
     private final GeneroRepository generoRepository;
 
     @Override
-    public List<GeneroDto> getAllGeneros() {
+    public List<GeneroDto> listarGeneros() {
         return generoRepository.findAll().stream()
-                .map(g -> new GeneroDto(g.getId(), g.getNombre()))
+                .map(this::mapearADto)
                 .collect(Collectors.toList());
     }
 
     @Override
-    public GeneroDto createGenero(GeneroDto dto) {
-        // Validación de duplicados
+    public GeneroDto guardarGenero(GeneroDto dto) {
         if (generoRepository.existsByNombre(dto.getNombre())) {
             throw new RuntimeException("El género '" + dto.getNombre() + "' ya existe.");
         }
@@ -34,33 +35,38 @@ public class GeneroServiceImpl implements GeneroService {
         genero.setNombre(dto.getNombre());
 
         Genero guardado = generoRepository.save(genero);
-        return new GeneroDto(guardado.getId(), guardado.getNombre());
+
+        return mapearADto(guardado);
     }
 
     @Override
-    public GeneroDto updateGenero(Integer id, GeneroDto dto) {
+    public GeneroDto actualizarGenero(Integer id, GeneroDto dto) {
         Genero genero = generoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Género no encontrado"));
+                .orElseThrow(() -> new RuntimeException("Género no encontrado con ID: " + id));
 
-        // Validamos que el nuevo nombre no esté ocupado por OTRO género
-        // (Pero permitimos si es el mismo nombre que ya tenía)
-        if (!genero.getNombre().equalsIgnoreCase(dto.getNombre())
-                && generoRepository.existsByNombre(dto.getNombre())) {
-            throw new RuntimeException("El género '" + dto.getNombre() + "' ya existe.");
+        if (!genero.getNombre().equals(dto.getNombre()) &&
+                generoRepository.existsByNombre(dto.getNombre())) {
+            throw new RuntimeException("El nombre '" + dto.getNombre() + "' ya está usado por otro género.");
         }
 
         genero.setNombre(dto.getNombre());
         Genero actualizado = generoRepository.save(genero);
-        return new GeneroDto(actualizado.getId(), actualizado.getNombre());
+
+        return mapearADto(actualizado);
     }
 
     @Override
-    public void deleteGenero(Integer id) {
+    public void eliminarGenero(Integer id) {
         if (!generoRepository.existsById(id)) {
-            throw new RuntimeException("Género no encontrado");
+            throw new RuntimeException("No se puede eliminar. Género no encontrado.");
         }
-        // NOTA FUTURA: Aquí habrá que validar que no haya películas asociadas antes de
-        // borrar
         generoRepository.deleteById(id);
+    }
+
+    private GeneroDto mapearADto(Genero genero) {
+        return GeneroDto.builder()
+                .id(genero.getId())
+                .nombre(genero.getNombre())
+                .build();
     }
 }

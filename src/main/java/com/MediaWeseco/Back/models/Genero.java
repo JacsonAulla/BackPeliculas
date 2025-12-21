@@ -5,10 +5,10 @@ import lombok.*;
 
 @Entity
 @Table(name = "generos")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class Genero {
 
     @Id

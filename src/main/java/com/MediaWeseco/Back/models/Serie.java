@@ -7,9 +7,9 @@ import java.util.List;
 
 @Entity
 @Table(name = "series")
-@PrimaryKeyJoinColumn(name = "id") // Une con Contenido por ID
-@Data
-@EqualsAndHashCode(callSuper = true)
+@PrimaryKeyJoinColumn(name = "id")
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class Serie extends Contenido {
@@ -17,11 +17,6 @@ public class Serie extends Contenido {
     @Column(name = "estado_serie")
     private String estadoSerie; // Ej: 'FINALIZADA'
 
-    @Column(name = "total_temporadas")
-    private Integer totalTemporadas;
-
-    // Relación: Una Serie tiene muchas Temporadas
-    // mappedBy = "serie" se refiere al nombre de la variable en la clase Temporada
     @OneToMany(mappedBy = "serie", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Temporada> temporadas = new ArrayList<>();
 }

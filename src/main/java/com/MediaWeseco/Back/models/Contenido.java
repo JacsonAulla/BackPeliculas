@@ -10,7 +10,8 @@ import java.util.Set;
 @Entity
 @Table(name = "contenido")
 @Inheritance(strategy = InheritanceType.JOINED)
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public abstract class Contenido {
@@ -31,19 +32,11 @@ public abstract class Contenido {
     @Column(name = "anio_lanzamiento")
     private Integer anioLanzamiento;
 
-    // --- CORRECCIÓN AQUÍ ---
-    // Coincide con SQL: img_poster VARCHAR(255)
     @Column(name = "img_poster")
     private String imgPoster;
 
-    // Coincide con SQL: img_banner VARCHAR(255)
     @Column(name = "img_banner")
     private String imgBanner;
-    // -----------------------
-
-    @Column(precision = 10, scale = 2) // Opcional pero buena práctica para que Hibernate genere bien el SQL si hace
-                                       // falta
-    private BigDecimal precio; // Antes era Double
 
     @Column(name = "esta_activo")
     private Boolean estaActivo = true;

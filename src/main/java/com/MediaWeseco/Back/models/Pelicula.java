@@ -5,9 +5,9 @@ import lombok.*;
 
 @Entity
 @Table(name = "peliculas")
-@PrimaryKeyJoinColumn(name = "id") // Une con el padre por el ID
-@Data
-@EqualsAndHashCode(callSuper = true) // Importante para que Lombok incluya los campos del padre
+@PrimaryKeyJoinColumn(name = "id")
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class Pelicula extends Contenido {
@@ -17,7 +17,7 @@ public class Pelicula extends Contenido {
 
     @Column(name = "url_stream")
     private String urlStream;
-
+  
     @Column(name = "formato_stream")
     private String formatoStream;
 }

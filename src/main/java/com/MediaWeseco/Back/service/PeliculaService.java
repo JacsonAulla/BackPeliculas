@@ -1,19 +1,30 @@
 package com.MediaWeseco.Back.service;
 
-import com.MediaWeseco.Back.dtos.PeliculaDto;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import java.util.List;
+
+import com.MediaWeseco.Back.dtos.peliculas.PeliculaCardDto;
+import com.MediaWeseco.Back.dtos.peliculas.PeliculaDetalleDto;
+import com.MediaWeseco.Back.dtos.peliculas.PeliculaGuardarDto;
+import com.MediaWeseco.Back.dtos.peliculas.PeliculaPlayerDto;
+import com.MediaWeseco.Back.dtos.peliculas.PeliculaResumenAdminDto;
 
 public interface PeliculaService {
-    Page<PeliculaDto> getAllPeliculas(Pageable pageable);
 
-    PeliculaDto getPeliculaById(Long id);
+    PeliculaResumenAdminDto guardar(PeliculaGuardarDto dto);
 
-    PeliculaDto createPelicula(PeliculaDto dto);
+    PeliculaResumenAdminDto actualizar(Long id, PeliculaGuardarDto dto);
 
-    PeliculaDto updatePelicula(Long id, PeliculaDto dto);
+    void cambiarEstado(Long id);
 
-    void deletePelicula(Long id);
+    List<PeliculaResumenAdminDto> listarTodoAdmin();
 
-    Page<PeliculaDto> getActivePeliculas(Pageable pageable);
+    void eliminar(Long id);
+
+    List<PeliculaCardDto> listarParaHome();
+
+    PeliculaDetalleDto obtenerDetallePorSlug(String slug);
+
+    PeliculaPlayerDto obtenerVideoPorSlug(String slug);
+
+    PeliculaGuardarDto obtenerParaEditar(Long id);
 }

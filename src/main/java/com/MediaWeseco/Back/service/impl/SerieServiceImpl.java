@@ -1,23 +1,26 @@
 package com.MediaWeseco.Back.service.impl;
 
-import com.MediaWeseco.Back.dtos.EpisodioDto;
-import com.MediaWeseco.Back.dtos.GeneroDto;
-import com.MediaWeseco.Back.dtos.SerieDto;
-import com.MediaWeseco.Back.dtos.TemporadaDto;
-import com.MediaWeseco.Back.models.*;
-import com.MediaWeseco.Back.repository.GeneroRepository;
-import com.MediaWeseco.Back.repository.SerieRepository;
-import com.MediaWeseco.Back.repository.TipoContenidoRepository;
+import com.MediaWeseco.Back.dtos.series.SerieCardDto;
+import com.MediaWeseco.Back.dtos.series.SerieDetalleDto;
+import com.MediaWeseco.Back.dtos.series.SerieGuardarDto;
+import com.MediaWeseco.Back.dtos.series.SerieResumenAdminDto;
+import com.MediaWeseco.Back.dtos.series.temporadaCapitulo.EpisodioResumenDto;
+import com.MediaWeseco.Back.dtos.series.temporadaCapitulo.TemporadaDetalleDto;
+import com.MediaWeseco.Back.models.Episodio;
+import com.MediaWeseco.Back.models.Genero;
+import com.MediaWeseco.Back.models.Serie;
+import com.MediaWeseco.Back.models.Temporada;
+import com.MediaWeseco.Back.models.TipoContenido;
+import com.MediaWeseco.Back.repository.*; // Importamos todos los repos
 import com.MediaWeseco.Back.service.SerieService;
+import com.MediaWeseco.Back.utils.SlugUtils;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -25,202 +28,241 @@ import java.util.stream.Collectors;
 public class SerieServiceImpl implements SerieService {
 
     private final SerieRepository serieRepository;
+    private final ContenidoRepository contenidoRepository; // <--- NUEVO: Para validar slugs globales
     private final TipoContenidoRepository tipoContenidoRepository;
     private final GeneroRepository generoRepository;
+    private final TemporadaRepository temporadaRepository;
+    private final EpisodioRepository episodioRepository;
 
     @Override
-    public Page<SerieDto> getAllSeries(Pageable pageable) {
-        return serieRepository.findAll(pageable).map(this::mapToDto);
-    }
+    @Transactional
+    public SerieResumenAdminDto guardar(SerieGuardarDto dto) {
+        String slug = SlugUtils.toSlug(dto.getTitulo());
 
-    @Override
-    public Page<SerieDto> getActiveSeries(Pageable pageable) {
-        return serieRepository.findByEstaActivoTrue(pageable).map(this::mapToDto);
-    }
-
-    @Override
-    public SerieDto getSerieById(Long id) {
-        Serie serie = serieRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Serie no encontrada"));
-        return mapToDto(serie);
-    }
-
-    @Override
-    @Transactional // Importante: Maneja toda la operación como una sola transacción
-    public SerieDto createSerie(SerieDto dto) {
-        if (serieRepository.existsBySlug(dto.getSlug())) {
-            throw new RuntimeException("El slug '" + dto.getSlug() + "' ya existe.");
+        // CAMBIO: Validamos en la tabla PADRE (Contenido) para evitar choques con
+        // Películas
+        if (contenidoRepository.existsBySlug(slug)) {
+            throw new RuntimeException("Ya existe contenido (Película o Serie) con ese título.");
         }
 
+        TipoContenido tipoSerie = tipoContenidoRepository.findByNombre("SERIE")
+                .orElseThrow(() -> new RuntimeException("Error crítico: No existe el tipo 'SERIE'."));
+
+        List<Genero> generos = generoRepository.findAllById(dto.getGeneroIds());
+        if (generos.isEmpty())
+            throw new RuntimeException("Debes asignar al menos un género.");
+
         Serie serie = new Serie();
+        serie.setTitulo(dto.getTitulo());
+        serie.setSlug(slug);
+        serie.setDescripcion(dto.getDescripcion());
+        serie.setAnioLanzamiento(dto.getAnioLanzamiento());
+        serie.setImgPoster(dto.getImgPoster());
+        serie.setImgBanner(dto.getImgBanner());
+        serie.setEstaActivo(true);
+        serie.setTipoContenido(tipoSerie);
+        serie.setGeneros(new HashSet<>(generos));
+        serie.setEstadoSerie(dto.getEstadoSerie() != null ? dto.getEstadoSerie() : "FINALIZADA");
 
-        // 1. Asignar Tipo "SERIE"
-        TipoContenido tipo = tipoContenidoRepository.findByNombre("SERIE")
-                .orElseThrow(() -> new RuntimeException("Tipo 'SERIE' no encontrado en BD"));
-        serie.setTipoContenido(tipo);
-
-        // 2. Mapear todos los datos (incluyendo temporadas y episodios)
-        mapDtoToEntity(dto, serie);
-
-        // 3. Guardar (El CascadeType.ALL guardará temporadas y episodios)
         Serie guardada = serieRepository.save(serie);
-        return mapToDto(guardada);
+        return mapearAResumenDto(guardada);
     }
 
     @Override
     @Transactional
-    public SerieDto updateSerie(Long id, SerieDto dto) {
+    public SerieResumenAdminDto actualizar(Long id, SerieGuardarDto dto) {
         Serie serie = serieRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Serie no encontrada"));
 
-        if (!serie.getSlug().equals(dto.getSlug()) && serieRepository.existsBySlug(dto.getSlug())) {
-            throw new RuntimeException("El slug '" + dto.getSlug() + "' ya existe.");
+        if (!serie.getTitulo().equals(dto.getTitulo())) {
+            String nuevoSlug = SlugUtils.toSlug(dto.getTitulo());
+            // CAMBIO: Validamos en ContenidoRepository
+            if (contenidoRepository.existsBySlug(nuevoSlug))
+                throw new RuntimeException("El título ya existe en otra serie o película.");
+            serie.setSlug(nuevoSlug);
         }
 
-        // Al actualizar, reemplazamos los datos
-        mapDtoToEntity(dto, serie);
+        serie.setTitulo(dto.getTitulo());
+        serie.setDescripcion(dto.getDescripcion());
+        serie.setAnioLanzamiento(dto.getAnioLanzamiento());
+        serie.setImgPoster(dto.getImgPoster());
+        serie.setImgBanner(dto.getImgBanner());
+        serie.setEstadoSerie(dto.getEstadoSerie());
+
+        List<Genero> generos = generoRepository.findAllById(dto.getGeneroIds());
+        serie.setGeneros(new HashSet<>(generos));
 
         Serie actualizada = serieRepository.save(serie);
-        return mapToDto(actualizada);
+        return mapearAResumenDto(actualizada);
     }
 
+    // --- NUEVO MÉTODO PARA EL FORMULARIO DE EDICIÓN ---
     @Override
-    public void deleteSerie(Long id) {
+    @Transactional(readOnly = true)
+    public SerieGuardarDto obtenerParaEditar(Long id) {
         Serie serie = serieRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Serie no encontrada"));
 
-        // CAMBIO: Soft Delete
-        serie.setEstaActivo(false);
+        Set<Integer> generoIds = serie.getGeneros().stream()
+                .map(Genero::getId)
+                .collect(Collectors.toSet());
+
+        return SerieGuardarDto.builder()
+                .titulo(serie.getTitulo())
+                .descripcion(serie.getDescripcion())
+                .anioLanzamiento(serie.getAnioLanzamiento())
+                .imgPoster(serie.getImgPoster())
+                .imgBanner(serie.getImgBanner())
+                .estadoSerie(serie.getEstadoSerie())
+                .generoIds(generoIds)
+                .build();
+    }
+    // --------------------------------------------------
+
+    @Override
+    public void cambiarEstado(Long id) {
+        Serie serie = serieRepository.findById(id).orElseThrow(() -> new RuntimeException("Serie no encontrada"));
+        serie.setEstaActivo(!serie.getEstaActivo());
         serieRepository.save(serie);
     }
 
-    // ==========================================
-    // MAPPERS (La parte mágica)
-    // ==========================================
-
-    private void mapDtoToEntity(SerieDto dto, Serie entity) {
-        // --- 1. Datos del Padre (Contenido) ---
-        entity.setTitulo(dto.getTitulo());
-        entity.setSlug(dto.getSlug());
-        entity.setDescripcion(dto.getDescripcion());
-        entity.setAnioLanzamiento(dto.getAnioLanzamiento());
-        entity.setImgPoster(dto.getImgPortada());
-        entity.setImgBanner(dto.getImgBanner());
-        entity.setPrecio(dto.getPrecio());
-        if (dto.getEstaActivo() != null)
-            entity.setEstaActivo(dto.getEstaActivo());
-
-        // --- 2. Datos de la Serie ---
-        entity.setEstadoSerie(dto.getEstadoSerie());
-        entity.setTotalTemporadas(dto.getTotalTemporadas());
-
-        // --- 3. Géneros ---
-        if (dto.getGenerosIds() != null) {
-            List<Genero> generos = generoRepository.findAllById(dto.getGenerosIds());
-            entity.setGeneros(new HashSet<>(generos));
-        }
-
-        // --- 4. TEMPORADAS Y EPISODIOS (Lógica "Merge" Inteligente) ---
-        if (dto.getTemporadas() != null) {
-
-            // A. Eliminar temporadas que ya no están en el DTO (opcional, por seguridad)
-            // (Si el DTO viene vacío, NO borramos todo para evitar accidentes al editar
-            // solo cabecera)
-            if (!dto.getTemporadas().isEmpty()) {
-                // Aquí podrías implementar lógica de borrado si quisieras
-            }
-
-            for (TemporadaDto tempDto : dto.getTemporadas()) {
-                // Buscamos si la temporada ya existe en la entidad (por número o ID)
-                Temporada temporada = entity.getTemporadas().stream()
-                        .filter(t -> t.getNumeroTemporada().equals(tempDto.getNumeroTemporada()))
-                        .findFirst()
-                        .orElse(null);
-
-                if (temporada == null) {
-                    // SI NO EXISTE: La creamos nueva
-                    temporada = new Temporada();
-                    temporada.setSerie(entity); // Vinculamos al padre
-                    entity.getTemporadas().add(temporada);
-                }
-
-                // ACTUALIZAMOS DATOS (Sea nueva o vieja)
-                temporada.setNumeroTemporada(tempDto.getNumeroTemporada());
-                temporada.setTitulo(tempDto.getTitulo());
-                temporada.setFechaEstreno(tempDto.getFechaEstreno());
-
-                // --- LÓGICA ANIDADA PARA EPISODIOS ---
-                if (tempDto.getEpisodios() != null) {
-                    for (EpisodioDto epiDto : tempDto.getEpisodios()) {
-                        // Buscamos si el episodio ya existe
-                        Temporada finalTemporada = temporada; // Variable efectiva para lambda
-                        Episodio episodio = temporada.getEpisodios().stream()
-                                .filter(e -> e.getNumeroEpisodio().equals(epiDto.getNumeroEpisodio()))
-                                .findFirst()
-                                .orElse(null);
-
-                        if (episodio == null) {
-                            // Crear Nuevo
-                            episodio = new Episodio();
-                            episodio.setTemporada(temporada);
-                            temporada.getEpisodios().add(episodio);
-                        }
-
-                        // Actualizar Datos
-                        episodio.setNumeroEpisodio(epiDto.getNumeroEpisodio());
-                        episodio.setTitulo(epiDto.getTitulo());
-                        episodio.setDescripcion(epiDto.getDescripcion());
-                        episodio.setDuracionMinutos(epiDto.getDuracionMinutos());
-                        episodio.setUrlStream(epiDto.getUrlStream());
-                        episodio.setImgMiniatura(epiDto.getImgMiniatura());
-                    }
-                }
-            }
-        }
+    @Override
+    public List<SerieResumenAdminDto> listarTodoAdmin() {
+        return serieRepository.findAll().stream()
+                .map(this::mapearAResumenDto)
+                .collect(Collectors.toList());
     }
 
-    private SerieDto mapToDto(Serie entity) {
-        // Mapear Géneros
-        List<GeneroDto> generosDto = entity.getGeneros().stream()
-                .map(g -> new GeneroDto(g.getId(), g.getNombre()))
+    @Override
+    public void eliminar(Long id) {
+        if (!serieRepository.existsById(id))
+            throw new RuntimeException("Serie no encontrada");
+        serieRepository.deleteById(id);
+    }
+
+    @Override
+    public List<SerieCardDto> listarParaHome() {
+        return serieRepository.findByEstaActivoTrue().stream()
+                .map(s -> SerieCardDto.builder()
+                        .id(s.getId())
+                        .titulo(s.getTitulo())
+                        .imgPoster(s.getImgPoster())
+                        .slug(s.getSlug())
+                        .build())
                 .collect(Collectors.toList());
+    }
 
-        // Mapear Temporadas (y sus episodios)
-        List<TemporadaDto> temporadasDto = entity.getTemporadas().stream().map(t -> {
+    @Override
+    @Transactional(readOnly = true)
+    public SerieDetalleDto obtenerDetallePorSlug(String slug) {
+        Serie s = serieRepository.findBySlug(slug)
+                .orElseThrow(() -> new RuntimeException("Serie no encontrada"));
 
-            List<EpisodioDto> episodiosDto = t.getEpisodios().stream().map(e -> EpisodioDto.builder()
+        if (!s.getEstaActivo())
+            throw new RuntimeException("No disponible.");
+
+        List<String> generos = s.getGeneros().stream().map(Genero::getNombre).collect(Collectors.toList());
+        List<Temporada> temporadasEntidad = temporadaRepository.findBySerieIdOrderByNumeroTemporadaAsc(s.getId());
+
+        List<TemporadaDetalleDto> temporadasDto = temporadasEntidad.stream().map(t -> {
+            List<Episodio> episodiosEntidad = episodioRepository.findByTemporadaIdOrderByNumeroEpisodioAsc(t.getId());
+            List<EpisodioResumenDto> episodiosDto = episodiosEntidad.stream().map(e -> EpisodioResumenDto.builder()
                     .id(e.getId())
                     .numeroEpisodio(e.getNumeroEpisodio())
                     .titulo(e.getTitulo())
                     .descripcion(e.getDescripcion())
                     .duracionMinutos(e.getDuracionMinutos())
-                    .urlStream(e.getUrlStream())
                     .imgMiniatura(e.getImgMiniatura())
                     .build()).collect(Collectors.toList());
 
-            return TemporadaDto.builder()
+            return TemporadaDetalleDto.builder()
                     .id(t.getId())
                     .numeroTemporada(t.getNumeroTemporada())
                     .titulo(t.getTitulo())
-                    .fechaEstreno(t.getFechaEstreno())
                     .episodios(episodiosDto)
                     .build();
         }).collect(Collectors.toList());
 
-        return SerieDto.builder()
-                .id(entity.getId())
-                .titulo(entity.getTitulo())
-                .slug(entity.getSlug())
-                .descripcion(entity.getDescripcion())
-                .anioLanzamiento(entity.getAnioLanzamiento())
-                .imgPortada(entity.getImgPoster())
-                .imgBanner(entity.getImgBanner())
-                .precio(entity.getPrecio())
-                .estaActivo(entity.getEstaActivo())
-                .estadoSerie(entity.getEstadoSerie())
-                .totalTemporadas(entity.getTotalTemporadas())
-                .generos(generosDto)
-                .temporadas(temporadasDto) // ¡Aquí va todo el árbol!
+        return SerieDetalleDto.builder()
+                .id(s.getId())
+                .titulo(s.getTitulo())
+                .slug(s.getSlug())
+                .descripcion(s.getDescripcion())
+                .anioLanzamiento(s.getAnioLanzamiento())
+                .imgPoster(s.getImgPoster())
+                .imgBanner(s.getImgBanner())
+                .estadoSerie(s.getEstadoSerie())
+                .generosNombres(generos)
+                .temporadas(temporadasDto)
+                .build();
+    }
+
+    private SerieResumenAdminDto mapearAResumenDto(Serie s) {
+        List<String> generos = s.getGeneros().stream().map(Genero::getNombre).collect(Collectors.toList());
+        int totalTemporadas = (s.getTemporadas() != null) ? s.getTemporadas().size() : 0;
+
+        return SerieResumenAdminDto.builder()
+                .id(s.getId())
+                .titulo(s.getTitulo())
+                .imgPoster(s.getImgPoster())
+                .estaActivo(s.getEstaActivo())
+                .estadoSerie(s.getEstadoSerie())
+                .totalTemporadas(totalTemporadas)
+                .generosNombres(generos)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SerieDetalleDto obtenerContenidoPorId(Long id) {
+        // 1. Buscamos la serie por ID
+        Serie s = serieRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Serie no encontrada"));
+
+        // 2. Mapeamos géneros
+        List<String> generos = s.getGeneros().stream()
+                .map(Genero::getNombre)
+                .collect(Collectors.toList());
+
+        // 3. Buscamos Temporadas y sus Episodios (Lógica manual para garantizar orden)
+        List<Temporada> temporadasEntidad = temporadaRepository.findBySerieIdOrderByNumeroTemporadaAsc(s.getId());
+
+        List<TemporadaDetalleDto> temporadasDto = temporadasEntidad.stream().map(t -> {
+
+            // Buscar episodios de esta temporada
+            List<Episodio> episodiosEntidad = episodioRepository.findByTemporadaIdOrderByNumeroEpisodioAsc(t.getId());
+
+            // Convertir episodios a DTO
+            List<EpisodioResumenDto> episodiosDto = episodiosEntidad.stream().map(e -> EpisodioResumenDto.builder()
+                    .id(e.getId())
+                    .numeroEpisodio(e.getNumeroEpisodio())
+                    .titulo(e.getTitulo())
+                    .descripcion(e.getDescripcion())
+                    .duracionMinutos(e.getDuracionMinutos())
+                    .imgMiniatura(e.getImgMiniatura())
+                    .build()).collect(Collectors.toList());
+
+            // Convertir Temporada a DTO
+            return TemporadaDetalleDto.builder()
+                    .id(t.getId())
+                    .numeroTemporada(t.getNumeroTemporada())
+                    .titulo(t.getTitulo())
+                    .episodios(episodiosDto)
+                    .build();
+        }).collect(Collectors.toList());
+
+        // 4. Retornamos el DTO Completo
+        return SerieDetalleDto.builder()
+                .id(s.getId())
+                .titulo(s.getTitulo())
+                .slug(s.getSlug())
+                .descripcion(s.getDescripcion())
+                .anioLanzamiento(s.getAnioLanzamiento())
+                .imgPoster(s.getImgPoster())
+                .imgBanner(s.getImgBanner())
+                .estadoSerie(s.getEstadoSerie())
+                .generosNombres(generos)
+                .temporadas(temporadasDto) // <--- Aquí va el árbol completo
                 .build();
     }
 }

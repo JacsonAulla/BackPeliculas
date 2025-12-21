@@ -9,6 +9,5 @@ import java.util.Optional;
 
 @Repository
 public interface RolRepository extends JpaRepository<Rol, Integer> {
-    // Busca un rol por su nombre
     Optional<Rol> findByNombre(String nombre);
 }

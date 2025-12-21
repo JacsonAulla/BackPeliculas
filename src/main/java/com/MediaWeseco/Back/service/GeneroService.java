@@ -1,14 +1,16 @@
 package com.MediaWeseco.Back.service;
 
-import com.MediaWeseco.Back.dtos.GeneroDto;
 import java.util.List;
 
+import com.MediaWeseco.Back.dtos.generos.GeneroDto;
+
 public interface GeneroService {
-    List<GeneroDto> getAllGeneros();
 
-    GeneroDto createGenero(GeneroDto dto);
+    List<GeneroDto> listarGeneros();
 
-    GeneroDto updateGenero(Integer id, GeneroDto dto);
+    GeneroDto guardarGenero(GeneroDto dto);
 
-    void deleteGenero(Integer id);
+    GeneroDto actualizarGenero(Integer id, GeneroDto dto);
+
+    void eliminarGenero(Integer id);
 }

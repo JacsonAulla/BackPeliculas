@@ -5,13 +5,11 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "episodios", uniqueConstraints = {
-        @UniqueConstraint(columnNames = { "temporada_id", "numero_episodio" })
-})
-@Data
+@Table(name = "episodios")
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class Episodio {
 
     @Id
@@ -36,10 +34,8 @@ public class Episodio {
     @Column(name = "img_miniatura")
     private String imgMiniatura;
 
-    // Relación hacia arriba (Temporada)
     @ManyToOne
-    @JoinColumn(name = "temporada_id", nullable = false)
     @JsonIgnore
-    @ToString.Exclude
+    @JoinColumn(name = "temporada_id", nullable = false)
     private Temporada temporada;
 }

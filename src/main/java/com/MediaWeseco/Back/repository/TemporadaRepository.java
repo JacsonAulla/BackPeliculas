@@ -8,6 +8,7 @@ import java.util.List;
 
 @Repository
 public interface TemporadaRepository extends JpaRepository<Temporada, Long> {
-    // Buscar temporadas por ID de serie (útil para validaciones)
-    List<Temporada> findBySerieId(Long serieId);
+    List<Temporada> findBySerieIdOrderByNumeroTemporadaAsc(Long serieId);
+
+    boolean existsBySerieIdAndNumeroTemporada(Long serieId, Integer numeroTemporada);
 }

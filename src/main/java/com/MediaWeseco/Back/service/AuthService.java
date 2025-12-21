@@ -1,29 +1,15 @@
 package com.MediaWeseco.Back.service;
 
-import com.MediaWeseco.Back.dtos.AuthResponse;
-import com.MediaWeseco.Back.dtos.GoogleCompleteDto;
-import com.MediaWeseco.Back.dtos.LoginDto;
-import com.MediaWeseco.Back.dtos.RegisterInitDto;
-import com.MediaWeseco.Back.dtos.SetPasswordDto;
-import com.MediaWeseco.Back.dtos.VerifyCodeDto;
+import com.MediaWeseco.Back.dtos.auth.AuthResponse;
+import com.MediaWeseco.Back.dtos.auth.LoginEntrante;
+import com.MediaWeseco.Back.dtos.auth.RegistroEntrante;
+import com.MediaWeseco.Back.dtos.auth.UsuarioActualizarEntrante;
 
 public interface AuthService {
 
-    // Paso 1: Registro Inicial (Guarda datos y genera código)
-    String registerInit(RegisterInitDto dto);
+    AuthResponse login(LoginEntrante request);
 
-    // Paso 2: Verificar el código del correo
-    void verifyCode(VerifyCodeDto dto);
+    String register(RegistroEntrante request);
 
-    // Paso 3: Crear contraseña final
-    void setPassword(SetPasswordDto dto);
-
-    // Paso Extra: Completar perfil de Google
-    AuthResponse completeGoogleProfile(GoogleCompleteDto dto);
-
-    // Login: Devuelve el Token JWT (String)
-    AuthResponse login(LoginDto dto);
-
-    // Devuelve el JWT si existe, o lanza una excepción especial si es nuevo
-    AuthResponse loginWithGoogle(String googleToken);
+    AuthResponse actualizarPerfil(UsuarioActualizarEntrante request, String usernameActual);
 }

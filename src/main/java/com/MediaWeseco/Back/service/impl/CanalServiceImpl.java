@@ -1,22 +1,24 @@
 package com.MediaWeseco.Back.service.impl;
 
-import com.MediaWeseco.Back.dtos.CanalDto;
-import com.MediaWeseco.Back.dtos.GeneroDto;
+import com.MediaWeseco.Back.dtos.canales.CanalCardDto;
+import com.MediaWeseco.Back.dtos.canales.CanalGuardarDto;
+import com.MediaWeseco.Back.dtos.canales.CanalPlayerDto;
 import com.MediaWeseco.Back.models.Canal;
 import com.MediaWeseco.Back.models.Genero;
 import com.MediaWeseco.Back.models.TipoContenido;
 import com.MediaWeseco.Back.repository.CanalRepository;
+import com.MediaWeseco.Back.repository.ContenidoRepository;
 import com.MediaWeseco.Back.repository.GeneroRepository;
 import com.MediaWeseco.Back.repository.TipoContenidoRepository;
 import com.MediaWeseco.Back.service.CanalService;
+import com.MediaWeseco.Back.utils.SlugUtils;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,101 +28,148 @@ public class CanalServiceImpl implements CanalService {
     private final CanalRepository canalRepository;
     private final TipoContenidoRepository tipoContenidoRepository;
     private final GeneroRepository generoRepository;
-
-    @Override
-    public Page<CanalDto> getAllCanales(Pageable pageable) {
-        return canalRepository.findAll(pageable).map(this::mapToDto);
-    }
-
-    @Override
-    public Page<CanalDto> getActiveCanales(Pageable pageable) {
-        return canalRepository.findByEstaActivoTrue(pageable).map(this::mapToDto);
-    }
-
-    @Override
-    public CanalDto getCanalById(Long id) {
-        Canal canal = canalRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Canal no encontrado"));
-        return mapToDto(canal);
-    }
+    private final ContenidoRepository contenidoRepository;
 
     @Override
     @Transactional
-    public CanalDto createCanal(CanalDto dto) {
-        if (canalRepository.existsBySlug(dto.getSlug()))
-            throw new RuntimeException("Slug ocupado");
+    public void guardar(CanalGuardarDto dto) {
+        String slug = SlugUtils.toSlug(dto.getTitulo());
 
-        Canal canal = new Canal();
+        if (contenidoRepository.existsBySlug(slug))
+            throw new RuntimeException("Ya existe contenido con ese título.");
+
         TipoContenido tipo = tipoContenidoRepository.findByNombre("CANAL")
-                .orElseThrow(() -> new RuntimeException("Tipo 'CANAL' no existe"));
+                .orElseThrow(() -> new RuntimeException("Falta tipo CANAL en BD"));
 
-        canal.setTipoContenido(tipo);
-        mapDtoToEntity(dto, canal);
-        return mapToDto(canalRepository.save(canal));
+        List<Genero> generos = generoRepository.findAllById(dto.getGeneroIds());
+
+        Canal c = new Canal();
+        c.setTitulo(dto.getTitulo());
+        c.setSlug(slug);
+        c.setDescripcion(dto.getDescripcion());
+        c.setImgPoster(dto.getImgPoster());
+        c.setImgBanner(dto.getImgBanner());
+        c.setEstaActivo(true);
+        c.setTipoContenido(tipo);
+        c.setGeneros(new HashSet<>(generos));
+
+        // Específico Canal
+        c.setUrlStream(dto.getUrlStream());
+        c.setTipoTransmision(dto.getTipoTransmision() != null ? dto.getTipoTransmision() : "HLS");
+        c.setPais(dto.getPais());
+
+        canalRepository.save(c);
+    }
+
+    @Override
+    public List<CanalPlayerDto> listarTodoAdmin() {
+        // Para la tabla admin, reusamos CanalPlayerDto porque tiene los campos que
+        // necesitamos
+        return canalRepository.findAll().stream().map(c -> {
+            List<String> generos = c.getGeneros().stream().map(Genero::getNombre).collect(Collectors.toList());
+            return CanalPlayerDto.builder()
+                    .id(c.getId())
+                    .titulo(c.getTitulo())
+                    .pais(c.getPais())
+                    .urlStream(c.getUrlStream())
+                    .generosNombres(generos)
+                    .estaActivo(c.getEstaActivo())
+                    .build();
+        }).collect(Collectors.toList());
+    }
+
+    @Override
+    public CanalGuardarDto obtenerParaEditar(Long id) {
+        Canal c = canalRepository.findById(id).orElseThrow(() -> new RuntimeException("No existe"));
+        Set<Integer> gIds = c.getGeneros().stream().map(Genero::getId).collect(Collectors.toSet());
+
+        // Asumiendo que CanalGuardarDto tiene @Builder
+        CanalGuardarDto dto = new CanalGuardarDto();
+        dto.setTitulo(c.getTitulo());
+        dto.setDescripcion(c.getDescripcion());
+        dto.setImgPoster(c.getImgPoster());
+        dto.setImgBanner(c.getImgBanner());
+        dto.setUrlStream(c.getUrlStream());
+        dto.setTipoTransmision(c.getTipoTransmision());
+        dto.setPais(c.getPais());
+        dto.setGeneroIds(gIds);
+        return dto;
+    }
+
+    @Override
+    public void eliminar(Long id) {
+        canalRepository.deleteById(id);
+    }
+
+    @Override
+    public List<CanalCardDto> listarParaHome() {
+        return canalRepository.findByEstaActivoTrue().stream()
+                .map(c -> CanalCardDto.builder()
+                        .id(c.getId())
+                        .titulo(c.getTitulo())
+                        .imgPoster(c.getImgPoster())
+                        .slug(c.getSlug())
+                        .build())
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public CanalPlayerDto obtenerPorSlug(String slug) {
+        Canal c = canalRepository.findBySlug(slug)
+                .orElseThrow(() -> new RuntimeException("Canal no encontrado"));
+
+        List<String> generos = c.getGeneros().stream().map(Genero::getNombre).collect(Collectors.toList());
+
+        return CanalPlayerDto.builder()
+                .id(c.getId())
+                .titulo(c.getTitulo())
+                .slug(c.getSlug())
+                .descripcion(c.getDescripcion())
+                .urlStream(c.getUrlStream())
+                .tipoTransmision(c.getTipoTransmision())
+                .pais(c.getPais())
+                .generosNombres(generos)
+                .build();
     }
 
     @Override
     @Transactional
-    public CanalDto updateCanal(Long id, CanalDto dto) {
-        Canal canal = canalRepository.findById(id)
+    public void actualizar(Long id, CanalGuardarDto dto) {
+        Canal c = canalRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Canal no encontrado"));
 
-        if (!canal.getSlug().equals(dto.getSlug()) && canalRepository.existsBySlug(dto.getSlug())) {
-            throw new RuntimeException("Slug ocupado");
+        // Validar cambio de título/slug
+        if (!c.getTitulo().equals(dto.getTitulo())) {
+            String nuevoSlug = SlugUtils.toSlug(dto.getTitulo());
+            if (contenidoRepository.existsBySlug(nuevoSlug)) {
+                throw new RuntimeException("El título ya existe en otro contenido.");
+            }
+            c.setSlug(nuevoSlug);
         }
-        mapDtoToEntity(dto, canal);
-        return mapToDto(canalRepository.save(canal));
+
+        c.setTitulo(dto.getTitulo());
+        c.setDescripcion(dto.getDescripcion());
+        c.setImgPoster(dto.getImgPoster());
+        c.setImgBanner(dto.getImgBanner());
+        c.setUrlStream(dto.getUrlStream());
+        c.setTipoTransmision(dto.getTipoTransmision());
+        c.setPais(dto.getPais());
+
+        // Actualizar géneros
+        List<Genero> generos = generoRepository.findAllById(dto.getGeneroIds());
+        c.setGeneros(new HashSet<>(generos));
+
+        canalRepository.save(c);
     }
 
     @Override
-    public void deleteCanal(Long id) {
-        Canal canal = canalRepository.findById(id)
+    public void cambiarEstado(Long id) {
+        Canal c = canalRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Canal no encontrado"));
 
-        // CAMBIO: Soft Delete
-        canal.setEstaActivo(false);
-        canalRepository.save(canal);
-    }
+        // Invertir el estado (Si es true -> false, Si es false -> true)
+        c.setEstaActivo(!c.getEstaActivo());
 
-    // Mappers
-    private void mapDtoToEntity(CanalDto dto, Canal entity) {
-        entity.setTitulo(dto.getTitulo());
-        entity.setSlug(dto.getSlug());
-        entity.setDescripcion(dto.getDescripcion());
-        entity.setImgPoster(dto.getImgPortada());
-        entity.setImgBanner(dto.getImgBanner());
-        entity.setPrecio(dto.getPrecio());
-        if (dto.getEstaActivo() != null)
-            entity.setEstaActivo(dto.getEstaActivo());
-
-        entity.setUrlStream(dto.getUrlStream());
-        entity.setTipoTransmision(dto.getTipoTransmision());
-        entity.setPais(dto.getPais());
-
-        if (dto.getGenerosIds() != null) {
-            List<Genero> generos = generoRepository.findAllById(dto.getGenerosIds());
-            entity.setGeneros(new HashSet<>(generos));
-        }
-    }
-
-    private CanalDto mapToDto(Canal entity) {
-        List<GeneroDto> generosDto = entity.getGeneros().stream()
-                .map(g -> new GeneroDto(g.getId(), g.getNombre()))
-                .collect(Collectors.toList());
-
-        return CanalDto.builder()
-                .id(entity.getId())
-                .titulo(entity.getTitulo())
-                .slug(entity.getSlug())
-                .descripcion(entity.getDescripcion())
-                .imgPortada(entity.getImgPoster())
-                .imgBanner(entity.getImgBanner())
-                .precio(entity.getPrecio())
-                .estaActivo(entity.getEstaActivo())
-                .urlStream(entity.getUrlStream())
-                .tipoTransmision(entity.getTipoTransmision())
-                .pais(entity.getPais())
-                .generos(generosDto)
-                .build();
+        canalRepository.save(c);
     }
 }

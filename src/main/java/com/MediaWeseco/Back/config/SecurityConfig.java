@@ -1,108 +1,103 @@
 package com.MediaWeseco.Back.config;
 
-import com.MediaWeseco.Back.config.security.CustomUserDetailsService;
-import com.MediaWeseco.Back.config.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
+
+import java.util.Arrays; // <--- Import Nuevo
+import java.util.List;
+
+import org.springframework.boot.web.servlet.FilterRegistrationBean; // <--- Import Nuevo
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.core.Ordered; // <--- Import Nuevo
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import java.util.List;
+import org.springframework.web.filter.CorsFilter; // <--- Import Nuevo
+
+import com.MediaWeseco.Back.config.security.JwtAuthenticationFilter;
 
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
+@EnableMethodSecurity
 public class SecurityConfig {
 
-    private final CustomUserDetailsService customUserDetailsService;
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+        private final JwtAuthenticationFilter jwtAuthFilter;
+        private final AuthenticationProvider authenticationProvider;
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http
-                // 1. Configuración de CORS (Usa el método de abajo)
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/**").permitAll()
-                        .requestMatchers("/oauth2/**").permitAll() // --- NUEVO: Permitir rutas de login de Google
-                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers("/admin/**").hasAuthority("ROLE_ADMIN")
-                        .anyRequest().authenticated())
+        @Bean
+        public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+                http
+                                .csrf(AbstractHttpConfigurer::disable)
+                                // Mantenemos esto para que Spring Security sepa que usamos CORS,
+                                // aunque el filtro de abajo hará el trabajo pesado antes.
+                                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                                .authorizeHttpRequests(auth -> auth
+                                                .requestMatchers("/auth/login", "/error").permitAll()
+                                                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**").permitAll()
+                                                // Mantenemos el permiso explícito a OPTIONS por seguridad
+                                                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                                                .anyRequest().authenticated())
+                                .sessionManagement(session -> session
+                                                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                                .authenticationProvider(authenticationProvider)
+                                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
-                // --- NUEVO: Configuración de Login con Google (OAuth2) ---
-                .oauth2Login(oauth2 -> oauth2
-                        // Cuando Google diga "OK", Spring ejecutará esto:
-                        .successHandler((request, response, authentication) -> {
-                            // AQUÍ OCURRE LA MAGIA DEL REDIRECT
-                            // Redirigimos al usuario de vuelta a tu Frontend en Netlify
-                            response.sendRedirect("https://hilarious-lokum-aac695.netlify.app/home"); // O la ruta que
-                                                                                                      // quieras
+                return http.build();
+        }
 
-                            /*
-                             * NOTA IMPORTANTE:
-                             * Si usas JWT, lo ideal aquí sería generar el token y enviarlo en la URL:
-                             * String token = jwtService.generateToken(...);
-                             * response.sendRedirect("...netlify.app/auth/callback?token=" + token);
-                             * Pero para probar la conexión, el redirect simple basta por ahora.
-                             */
-                        }))
+        // ------------------------------------------------------------------------
+        // SOLUCIÓN NUCLEAR: Filtro CORS de Máxima Prioridad
+        // Este filtro se ejecuta ANTES que Spring Security, inyectando los headers
+        // necesarios para que el navegador no bloquee nada.
+        // ------------------------------------------------------------------------
+        @Bean
+        public FilterRegistrationBean<CorsFilter> corsFilter() {
+                UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+                CorsConfiguration config = new CorsConfiguration();
 
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authenticationProvider(authenticationProvider())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                // 1. Credenciales
+                config.setAllowCredentials(true);
 
-        return http.build();
-    }
+                // 2. Origen (Frontend)
+                config.setAllowedOrigins(List.of("http://localhost:5173"));
 
-    @Bean
-    public AuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
-        authProvider.setUserDetailsService(customUserDetailsService);
-        authProvider.setPasswordEncoder(passwordEncoder());
-        return authProvider;
-    }
+                // 3. Headers (Permitimos todo para evitar problemas con Axios)
+                config.setAllowedHeaders(Arrays.asList("Origin", "Content-Type", "Accept", "Authorization",
+                                "X-Requested-With", "*"));
 
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
+                // 4. Métodos (Incluyendo PATCH explícitamente)
+                config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"));
 
-    @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
-        return config.getAuthenticationManager();
-    }
+                source.registerCorsConfiguration("/**", config);
 
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
+                FilterRegistrationBean<CorsFilter> bean = new FilterRegistrationBean<>(new CorsFilter(source));
+                // ESTA LÍNEA ES LA CLAVE: Prioridad máxima
+                bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+                return bean;
+        }
 
-        // --- NUEVO: Aquí agregamos tu URL de Netlify ---
-        configuration.setAllowedOrigins(List.of(
-                "http://localhost:5173", // Para cuando pruebes en tu PC
-                "https://hilarious-lokum-aac695.netlify.app" // TU FRONTEND EN NETLIFY
-        ));
-
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        configuration.setAllowCredentials(true); // Esto es vital para que viajen cookies o headers de auth
-
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
-        return source;
-    }
+        // Mantenemos este Bean porque securityFilterChain lo llama arriba
+        // (.configurationSource(...))
+        // pero funcionalmente el corsFilter() de arriba ganará la carrera.
+        @Bean
+        public CorsConfigurationSource corsConfigurationSource() {
+                CorsConfiguration configuration = new CorsConfiguration();
+                configuration.setAllowedOrigins(List.of("http://localhost:5173"));
+                configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"));
+                configuration.setAllowedHeaders(List.of("*"));
+                configuration.setAllowCredentials(true);
+                UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+                source.registerCorsConfiguration("/**", configuration);
+                return source;
+        }
 }

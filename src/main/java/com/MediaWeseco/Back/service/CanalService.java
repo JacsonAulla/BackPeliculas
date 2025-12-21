@@ -1,19 +1,26 @@
 package com.MediaWeseco.Back.service;
 
-import com.MediaWeseco.Back.dtos.CanalDto;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import java.util.List;
+
+import com.MediaWeseco.Back.dtos.canales.CanalCardDto;
+import com.MediaWeseco.Back.dtos.canales.CanalGuardarDto;
+import com.MediaWeseco.Back.dtos.canales.CanalPlayerDto;
 
 public interface CanalService {
-    Page<CanalDto> getAllCanales(Pageable pageable); // Admin
 
-    Page<CanalDto> getActiveCanales(Pageable pageable); // Público
+    void guardar(CanalGuardarDto dto);
 
-    CanalDto getCanalById(Long id);
+    void eliminar(Long id);
 
-    CanalDto createCanal(CanalDto dto);
+    List<CanalCardDto> listarParaHome();
 
-    CanalDto updateCanal(Long id, CanalDto dto);
+    CanalPlayerDto obtenerPorSlug(String slug);
 
-    void deleteCanal(Long id);
+    List<CanalPlayerDto> listarTodoAdmin();
+
+    CanalGuardarDto obtenerParaEditar(Long id);
+
+    void actualizar(Long id, CanalGuardarDto dto);
+
+    void cambiarEstado(Long id);
 }

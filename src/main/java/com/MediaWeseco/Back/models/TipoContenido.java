@@ -5,10 +5,10 @@ import lombok.*;
 
 @Entity
 @Table(name = "tipos_contenido")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class TipoContenido {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
