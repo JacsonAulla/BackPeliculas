@@ -24,37 +24,43 @@ public class DataInitializer {
     @Bean
     public CommandLineRunner initAdminUser() {
         return args -> {
-            // 1. Verificar/Crear el ROL 'ROLE_ADMIN'
-            // Es importante asegurarse de que el rol exista antes de asignarlo
+            // 1. Asegurar Roles
             Rol adminRole = rolRepository.findByNombre("ROLE_ADMIN")
-                    .orElseGet(() -> {
-                        Rol nuevoRol = new Rol();
-                        nuevoRol.setNombre("ROLE_ADMIN");
-                        return rolRepository.save(nuevoRol);
-                    });
+                    .orElseGet(() -> rolRepository.save(new Rol(null, "ROLE_ADMIN")));
 
-            // También aseguramos que exista ROLE_USUARIO por si acaso
             if (rolRepository.findByNombre("ROLE_USUARIO").isEmpty()) {
-                Rol userRole = new Rol();
-                userRole.setNombre("ROLE_USUARIO");
-                rolRepository.save(userRole);
+                rolRepository.save(new Rol(null, "ROLE_USUARIO"));
             }
 
-            // 2. Verificar si existe el usuario 'admin'
-            if (!usuarioRepository.existsByUsername("admin")) {
+            // 2. BUSCAR O CREAR AL ADMIN
+            Optional<Usuario> optionalAdmin = usuarioRepository.findByUsername("admin");
+            Usuario adminUser;
 
-                Usuario adminUser = new Usuario();
+            if (optionalAdmin.isPresent()) {
+                // Si existe, lo traemos para arreglarlo
+                adminUser = optionalAdmin.get();
+                System.out.println("ℹ️ El usuario admin ya existía. Actualizando contraseña...");
+            } else {
+                // Si no existe, creamos uno nuevo
+                adminUser = new Usuario();
                 adminUser.setUsername("admin");
-                adminUser.setPassword(passwordEncoder.encode("admin123")); // Tu contraseña maestra
                 adminUser.setEstaActivo(true);
                 adminUser.setRoles(new HashSet<>());
                 adminUser.getRoles().add(adminRole);
 
-                usuarioRepository.save(adminUser);
-                System.out.println("✅ USUARIO 'admin' CREADO EN LA NUBE CORRECTAMENTE");
-            } else {
-                System.out.println("ℹ️ El usuario 'admin' ya existe, no se hizo nada.");
+                // Estos campos son obligatorios si actualizaste el modelo
+                // Si no los tienes en tu modelo Usuario, borra estas 3 líneas:
+                // adminUser.setNombre("Administrador");
+                // adminUser.setApellido("Sistema");
+                // adminUser.setEmail("admin@admin.com");
             }
+
+            // 3. LA CLAVE DEL ÉXITO: SIEMPRE RE-ENCRIPTAMOS LA CONTRASEÑA
+            // Esto sobrescribirá "admin123" plano con el Hash BCrypt correcto
+            adminUser.setPassword(passwordEncoder.encode("admin123"));
+
+            usuarioRepository.save(adminUser);
+            System.out.println("✅ CONTRASEÑA DE ADMIN ACTUALIZADA Y ENCRIPTADA CORRECTAMENTE");
         };
     }
 }
